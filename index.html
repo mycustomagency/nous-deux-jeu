@@ -36,6 +36,14 @@
   .buy-link{margin-top:20px;font-size:13px;color:var(--creme2)}
   .buy-link a{color:var(--or);font-weight:700;text-decoration:none}
 
+  /* ---------- RAPPEL E-MAIL ---------- */
+  .mailbox{background:linear-gradient(135deg,rgba(232,69,90,.16),rgba(52,50,202,.22));border:1px solid var(--trait);border-radius:18px;padding:18px;margin:0 0 22px}
+  .mailbox h3{font-size:16px;margin-bottom:6px;color:#fff}
+  .mailbox p{color:var(--creme2);font-size:13.5px;line-height:1.5;margin-bottom:12px}
+  .mailbox input{width:100%;padding:13px 16px;border-radius:12px;border:1px solid var(--trait);background:rgba(255,255,255,.06);color:var(--creme);font-size:15px;margin-bottom:10px}
+  .mailbox .row{display:flex;gap:10px;align-items:center}
+  .mailbox .row .btn-main{flex:1 1 auto;width:auto;padding:13px;margin:0}
+  .mailbox .row .btn-ghost{flex:0 0 auto;width:auto;padding:12px 14px;margin:0}
   /* ---------- APP ---------- */
   #app{display:none}
   .top{position:sticky;top:0;z-index:20;background:linear-gradient(180deg,var(--nuit) 65%,rgba(13,11,46,0));
@@ -175,6 +183,13 @@
       <div class="bar"><span id="barfill" style="width:0%"></span></div>
       <p class="prog-note" id="prog-note">Relevez votre première étape pour lancer votre route.</p>
     </div>
+    <div class="mailbox" id="mailbox" style="display:none">
+      <h3>💌 Recevez votre étape de la semaine</h3>
+      <p>Un petit e-mail chaque semaine pour ne pas oublier votre rendez-vous à deux, avec un conseil de Cupidon pour mieux vous parler.</p>
+      <input type="email" id="mail-input" placeholder="Votre adresse e-mail" autocomplete="email">
+      <div class="row"><button class="btn-main" onclick="mailSubscribe()">Oui, je le veux 💌</button><button class="btn-ghost" onclick="mailSkip()">Non merci</button></div>
+      <p class="err" id="mail-err" style="margin:8px 0 0"></p>
+    </div>
     <div id="route"></div>
   </div>
 
@@ -256,7 +271,20 @@
     return FLAT.length; // tout fini
   }
 
-  function initGame(){ renderRoute(); renderBadges(); document.getElementById('streak').textContent=progress.streak||1; }
+  // ---------- RAPPEL HEBDO (liste Brevo "Nous Deux - Joueurs") ----------
+  const MAIL_URL="https://fb4f4ac6.sibforms.com/serve/MUIFALX384gu9jRcKbyr-xSxazyE1qaZDQ-3zJtGGJ8EX00P8gHVZxL54SQoEpkyiYjXfmHYdmHH83p_OjhJqqwTOFDMABC-Hxg4sIVXdS8FS2cMsQGWMgPVUWWbU7H7u4o9iH7WTqEh6ijSa7TDqaxjBOv4VUthIvuWo1gl9TD-h9e3K-N_iSfLncB0YHoxmRWw8wxWurmUoVy7cA==";
+  function showMailbox(){const box=document.getElementById('mailbox');if(!box)return;box.style.display=(!isDemo()&&!localStorage.getItem('cp_mail'))?'block':'none';}
+  function mailSubscribe(){
+    const v=document.getElementById('mail-input').value.trim();
+    if(!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(v)){document.getElementById('mail-err').textContent="Cette adresse ne semble pas valide.";return;}
+    const fd=new FormData();fd.append('EMAIL',v);
+    fetch(MAIL_URL,{method:'POST',body:fd,mode:'no-cors'}).catch(()=>{});
+    localStorage.setItem('cp_mail','ok');
+    document.getElementById('mailbox').innerHTML='<h3>Merci, c\'est noté 💘</h3><p style="margin:0">Votre première étape de la semaine arrive bientôt dans votre boîte mail.</p>';
+  }
+  function mailSkip(){localStorage.setItem('cp_mail','non');document.getElementById('mailbox').style.display='none';}
+
+  function initGame(){ showMailbox(); renderRoute(); renderBadges(); document.getElementById('streak').textContent=progress.streak||1; }
 
   // ---------- RENDU ROUTE ----------
   function renderRoute(){
