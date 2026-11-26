@@ -215,26 +215,31 @@
 <script src="contenu-jeu.js"></script>
 <script>
   // ---------- ACCÈS PAR CODE ----------
-  // V1 : code d'accès commun livré après achat. (À renforcer plus tard.)
-  const VALID_CODES = ["M4PS6S8A","DEMO"]; // code acheteur 8 caractères + DEMO pour test
-  function tryCode(){
+  // Les codes ne sont plus écrits en clair : on compare leur empreinte (SHA-256).
+  // Code acheteur = jeu complet. Code DEMO = 3 premières étapes seulement.
+  const CODE_FULL = "a88cc3dd901999e9b423dd20c10c48284b7ee633a42531518f0e73995e41f6c6";
+  const CODE_DEMO = "4ff006ca6b88e752f08cb7881714505ceb3d2079eea432acfda8e158e0d1d82e";
+  const DEMO_LIMIT = 3;
+  async function sha(v){const b=await crypto.subtle.digest('SHA-256',new TextEncoder().encode(v));return Array.from(new Uint8Array(b)).map(x=>x.toString(16).padStart(2,'0')).join('');}
+  function accessMode(){const a=localStorage.getItem('cp_access');if(a==='full'||a==='demo')return a;if(a)localStorage.removeItem('cp_access');return null;}
+  function isDemo(){return accessMode()==='demo';}
+  function openApp(){
+    document.getElementById('gate-access').style.display='none';
+    document.getElementById('app').style.display='block';
+    if(!isDemo()) document.getElementById('demo-badge').style.display='none';
+  }
+  async function tryCode(){
     const v=document.getElementById('code-input').value.trim().toUpperCase();
-    if(VALID_CODES.includes(v)){
-      localStorage.setItem('cp_access', v);
-      document.getElementById('gate-access').style.display='none';
-      document.getElementById('app').style.display='block';
-      if(v!=='DEMO') document.getElementById('demo-badge').style.display='none';
-      initGame();
+    const hv=await sha(v);
+    if(hv===CODE_FULL||hv===CODE_DEMO){
+      localStorage.setItem('cp_access', hv===CODE_FULL?'full':'demo');
+      openApp(); initGame();
     } else {
       document.getElementById('code-err').textContent="Ce code n'est pas reconnu. Vérifiez votre e-mail d'achat.";
     }
   }
   // accès déjà validé ?
-  if(localStorage.getItem('cp_access')){
-    document.getElementById('gate-access').style.display='none';
-    document.getElementById('app').style.display='block';
-    if(localStorage.getItem('cp_access')!=='DEMO') document.getElementById('demo-badge').style.display='none';
-  }
+  if(accessMode()){ openApp(); }
 
   // ---------- ÉTAT DU JEU ----------
   let progress = JSON.parse(localStorage.getItem('cp_progress') || '{"done":[],"badges":[],"streak":1,"notes":{}}');
@@ -283,8 +288,10 @@
       }
       const cls=isDone(i)?'done':(i===cur?'current':'locked');
       const num=isDone(i)?'✓':(i+1);
-      let inner=`<span class="tag">${esc(s.type)}</span><h3>${esc(s.titre)}</h3><p>${esc(s.texte)}</p>`;
+      const hideTxt=isDemo() && i>=DEMO_LIMIT;
+      let inner=`<span class="tag">${esc(s.type)}</span><h3>${esc(s.titre)}</h3>`+(hideTxt?'':`<p>${esc(s.texte)}</p>`);
       if(isDone(i)) inner+=`<div class="doneflag">✓ Relevé ensemble</div>`;
+      else if(isDemo() && i>=DEMO_LIMIT) inner+=`<div class="lockflag">🔒 Disponible dans le jeu complet · <a href="https://cupidonpassion.com/nous-deux-le-jeu.html" target="_blank" style="color:#e5b567">Débloquer les 52 étapes</a></div>`;
       else if(i===cur) inner+=`<button class="go" onclick="openStep(${i})">Relever ce défi</button>`;
       else inner+=`<div class="lockflag">🔒 Terminez l'étape précédente</div>`;
       route.innerHTML+=`<div class="step ${cls}"><div class="step-line"></div><div class="dot">${num}</div><div class="card">${inner}</div></div>`;
@@ -296,6 +303,7 @@
   // ---------- OVERLAY ÉTAPE ----------
   const overlay=document.getElementById('overlay'), sheet=document.getElementById('sheet');
   function openStep(i){
+    if(isDemo() && i>=DEMO_LIMIT) return;
     const s=FLAT[i];
     let ideasBtn='';
     if(s.idees && s.idees.length){
