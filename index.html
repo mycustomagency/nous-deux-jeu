@@ -190,6 +190,7 @@
       <div class="row"><button class="btn-main" onclick="mailSubscribe()">Oui, je le veux 💌</button><button class="btn-ghost" onclick="mailSkip()">Non merci</button></div>
       <p class="err" id="mail-err" style="margin:8px 0 0"></p>
     </div>
+    <p id="mail-again" style="display:none;text-align:center;margin:6px 0 14px;font-size:.9rem"><a href="#" onclick="mailReopen();return false" style="color:inherit;opacity:.8">💌 Rappel hebdo par e-mail : s'inscrire ou changer d'adresse</a></p>
     <div id="route"></div>
   </div>
 
@@ -273,16 +274,25 @@
 
   // ---------- RAPPEL HEBDO (liste Brevo "Nous Deux - Joueurs") ----------
   const MAIL_URL="https://fb4f4ac6.sibforms.com/serve/MUIFALX384gu9jRcKbyr-xSxazyE1qaZDQ-3zJtGGJ8EX00P8gHVZxL54SQoEpkyiYjXfmHYdmHH83p_OjhJqqwTOFDMABC-Hxg4sIVXdS8FS2cMsQGWMgPVUWWbU7H7u4o9iH7WTqEh6ijSa7TDqaxjBOv4VUthIvuWo1gl9TD-h9e3K-N_iSfLncB0YHoxmRWw8wxWurmUoVy7cA==";
-  function showMailbox(){const box=document.getElementById('mailbox');if(!box)return;box.style.display=(!isDemo()&&!localStorage.getItem('cp_mail'))?'block':'none';}
-  function mailSubscribe(){
-    const v=document.getElementById('mail-input').value.trim();
-    if(!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(v)){document.getElementById('mail-err').textContent="Cette adresse ne semble pas valide.";return;}
-    const fd=new FormData();fd.append('EMAIL',v);
-    fetch(MAIL_URL,{method:'POST',body:fd,mode:'no-cors'}).catch(()=>{});
+  let MAIL_HTML=null;
+  function showMailbox(){const box=document.getElementById('mailbox');if(!box)return;if(MAIL_HTML===null)MAIL_HTML=box.innerHTML;
+    const st=localStorage.getItem('cp_mail');box.style.display=(!isDemo()&&!st)?'block':'none';
+    const ag=document.getElementById('mail-again');if(ag)ag.style.display=(!isDemo()&&st)?'block':'none';}
+  function mailReopen(){localStorage.removeItem('cp_mail');const box=document.getElementById('mailbox');box.innerHTML=MAIL_HTML;showMailbox();box.scrollIntoView({behavior:'smooth',block:'center'});}
+  async function mailSubscribe(){
+    const v=document.getElementById('mail-input').value.trim();const err=document.getElementById('mail-err');
+    if(!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(v)){err.textContent="Cette adresse ne semble pas valide.";return;}
+    err.textContent="Envoi en cours…";
+    const fd=new FormData();fd.append('EMAIL',v);fd.append('email_address_check','');fd.append('locale','fr');
+    let ok=false;
+    try{const r=await fetch(MAIL_URL,{method:'POST',body:fd});const j=await r.json().catch(()=>({}));ok=r.ok&&j.success!==false;}
+    catch(e){try{await fetch(MAIL_URL,{method:'POST',body:fd,mode:'no-cors'});ok=true;}catch(e2){ok=false;}}
+    if(!ok){err.textContent="Oups, l'inscription n'est pas passée. Vérifiez votre connexion et réessayez.";return;}
     localStorage.setItem('cp_mail','ok');
-    document.getElementById('mailbox').innerHTML='<h3>Merci, c\'est noté 💘</h3><p style="margin:0">Votre première étape de la semaine arrive bientôt dans votre boîte mail.</p>';
+    document.getElementById('mailbox').innerHTML='<h3>Merci, c\'est noté 💘</h3><p style="margin:0">Votre première étape de la semaine arrive dans quelques minutes. Pensez à regarder dans les onglets Promotions ou Spam si vous ne la voyez pas.</p>';
+    const ag=document.getElementById('mail-again');if(ag)ag.style.display='block';
   }
-  function mailSkip(){localStorage.setItem('cp_mail','non');document.getElementById('mailbox').style.display='none';}
+  function mailSkip(){localStorage.setItem('cp_mail','non');showMailbox();}
 
   function initGame(){ showMailbox(); renderRoute(); renderBadges(); document.getElementById('streak').textContent=progress.streak||1; }
 
