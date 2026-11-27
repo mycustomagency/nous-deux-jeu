@@ -51,6 +51,10 @@
   .top .logo{display:flex;align-items:center;gap:8px;font-weight:700;font-size:14px}
   .top .logo b{color:var(--or);font-weight:800}
   .heart-ico{width:20px;height:20px}
+  .medal{width:170px;height:170px;border-radius:50%;border:4px solid var(--or);background:radial-gradient(circle,#3432ca,#1a1966);display:flex;align-items:center;justify-content:center;box-shadow:0 0 40px rgba(229,181,103,.35);overflow:hidden;margin:0 auto}
+  .medal img{width:132px;height:132px;object-fit:contain}
+  .mini-medal{width:30px;height:30px;border-radius:50%;border:2px solid var(--or);background:#2b2a9a;display:inline-flex;align-items:center;justify-content:center;overflow:hidden}
+  .mini-medal img{width:26px;height:26px;object-fit:contain}
   .streak{font-size:13px;color:var(--or);font-weight:700}
 
   .screen{padding:0 20px 120px}
@@ -136,19 +140,12 @@
 </head>
 <body>
 
-<div class="demo-badge" id="demo-badge">APERÇU DÉMO</div>
+<div class="demo-badge" id="demo-badge" style="display:none">APERÇU DÉMO</div>
 
 <!-- ÉCRAN D'ACCÈS -->
 <div id="gate-access">
   <div class="art">
-    <svg viewBox="0 0 200 200" xmlns="http://www.w3.org/2000/svg">
-      <circle cx="100" cy="80" r="88" fill="#3432ca" opacity="0.22"/>
-      <g transform="translate(150,48)"><circle cx="0" cy="0" r="12" fill="#e5b567"/><circle cx="5" cy="-2" r="10" fill="#0d0b2e"/></g>
-      <path d="M66 188 C80 162 62 148 92 130 C114 118 104 102 100 84" stroke="#e8455a" stroke-width="8" fill="none" stroke-linecap="round"/>
-      <path d="M66 188 C80 162 62 148 92 130 C114 118 104 102 100 84" stroke="#fff" stroke-width="1.4" fill="none" stroke-dasharray="0.5 11" stroke-linecap="round"/>
-      <circle cx="100" cy="74" r="15" fill="none" stroke="#e5b567" stroke-width="2"/>
-      <path d="M100 82 l-7 -8 a4 4 0 0 1 7 -4.6 a4 4 0 0 1 7 4.6 z" fill="#e8455a"/>
-    </svg>
+    <div class="medal"><img src="assets/cupidon.png" alt="Cupidon, la mascotte de Nous Deux"></div>
   </div>
   <p class="eyebrow">Cupidon Passion</p>
   <h1>Nous Deux, le jeu</h1>
@@ -164,7 +161,7 @@
 <div id="app">
   <div class="top">
     <div class="logo">
-      <svg class="heart-ico" viewBox="0 0 24 24"><path d="M12 21 L4 12 A5 5 0 0 1 12 5 A5 5 0 0 1 20 12 Z" fill="#e8455a"/></svg>
+      <span class="mini-medal"><img src="assets/cupidon.png" alt=""></span>
       <span>Nous Deux<b>, le jeu</b></span>
     </div>
     <div class="streak">🔥 <span id="streak">1</span></div>
@@ -242,27 +239,49 @@
   function openApp(){
     document.getElementById('gate-access').style.display='none';
     document.getElementById('app').style.display='block';
-    if(!isDemo()) document.getElementById('demo-badge').style.display='none';
+    document.getElementById('demo-badge').style.display=isDemo()?'block':'none';
+  }
+  // ---------- CONTENU CHIFFRÉ (étapes 4 à 52) ----------
+  const b64d=t=>Uint8Array.from(atob(t),c=>c.charCodeAt(0));
+  const b64e=u=>btoa(String.fromCharCode(...new Uint8Array(u)));
+  async function deriveKey(code){
+    const base=await crypto.subtle.importKey('raw',new TextEncoder().encode(code),'PBKDF2',false,['deriveKey']);
+    return crypto.subtle.deriveKey({name:'PBKDF2',salt:b64d(GAME_ENC.salt),iterations:GAME_ENC.iter,hash:'SHA-256'},base,{name:'AES-GCM',length:256},true,['decrypt']);
+  }
+  async function unlock(key){
+    const buf=await crypto.subtle.decrypt({name:'AES-GCM',iv:b64d(GAME_ENC.iv)},key,b64d(GAME_ENC.data));
+    const hidden=JSON.parse(new TextDecoder().decode(buf));let k=0,idx=0;
+    GAME.niveaux.forEach(n=>n.etapes=n.etapes.map(e=>{const r=(idx++<GAME_ENC.free)?e:hidden[k++];return r;}));
+    buildFlat();
+  }
+  async function unlockStored(){
+    const raw=localStorage.getItem('cp_key');if(!raw)return false;
+    try{const key=await crypto.subtle.importKey('raw',b64d(raw),{name:'AES-GCM'},false,['decrypt']);await unlock(key);return true;}
+    catch(e){localStorage.removeItem('cp_key');return false;}
   }
   async function tryCode(){
     const v=document.getElementById('code-input').value.trim().toUpperCase();
+    const err=document.getElementById('code-err');
     const hv=await sha(v);
-    if(hv===CODE_FULL||hv===CODE_DEMO){
-      localStorage.setItem('cp_access', hv===CODE_FULL?'full':'demo');
-      openApp(); initGame();
+    if(hv===CODE_FULL){
+      err.textContent="Ouverture de votre jeu…";
+      try{const key=await deriveKey(v);await unlock(key);localStorage.setItem('cp_key',b64e(await crypto.subtle.exportKey('raw',key)));}
+      catch(e){err.textContent="Oups, le jeu n'a pas pu s'ouvrir. Réessayez dans un instant.";return;}
+      localStorage.setItem('cp_access','full');err.textContent='';openApp();initGame();
+    } else if(hv===CODE_DEMO){
+      localStorage.setItem('cp_access','demo');openApp();initGame();
     } else {
-      document.getElementById('code-err').textContent="Ce code n'est pas reconnu. Vérifiez votre e-mail d'achat.";
+      err.textContent="Ce code n'est pas reconnu. Vérifiez votre e-mail d'achat.";
     }
   }
-  // accès déjà validé ?
-  if(accessMode()){ openApp(); }
 
   // ---------- ÉTAT DU JEU ----------
   let progress = JSON.parse(localStorage.getItem('cp_progress') || '{"done":[],"badges":[],"streak":1,"notes":{}}');
   if(!progress.notes) progress.notes={};
   // liste plate des étapes avec leur niveau
   let FLAT=[];
-  GAME.niveaux.forEach((n,ni)=>n.etapes.forEach((e,ei)=>FLAT.push({...e,ni,ei,lvl:n})));
+  function buildFlat(){FLAT=[];GAME.niveaux.forEach((n,ni)=>n.etapes.forEach((e,ei)=>FLAT.push({...(e||{type:'Surprise',titre:'',texte:'',mystere:true}),ni,ei,lvl:n})));}
+  buildFlat();
 
   function save(){ localStorage.setItem('cp_progress', JSON.stringify(progress)); }
   function doneCount(){ return progress.done.length; }
@@ -318,7 +337,13 @@
 
     route.innerHTML='';
     let curLvl=-1;
+    const demo=isDemo();
     FLAT.forEach((s,i)=>{
+      if(demo && i>DEMO_LIMIT) return;
+      if(demo && i===DEMO_LIMIT){
+        route.innerHTML+=`<div class="step locked"><div class="step-line"></div><div class="dot">🔒</div><div class="card"><span class="tag">Jeu complet</span><h3>${FLAT.length-DEMO_LIMIT} étapes à découvrir</h3><p>Défis, questions, rituels et jeux à vivre à deux, une semaine après l'autre, sur 4 niveaux.</p><div class="lockflag"><a href="https://cupidonpassion.com/nous-deux-le-jeu.html" target="_blank" style="color:#e5b567">Débloquer les 52 étapes</a></div></div></div>`;
+        return;
+      }
       // en-tête de niveau
       if(s.ni!==curLvl){
         curLvl=s.ni;
@@ -326,12 +351,14 @@
       }
       const cls=isDone(i)?'done':(i===cur?'current':'locked');
       const num=isDone(i)?'✓':(i+1);
-      const hideTxt=isDemo() && i>=DEMO_LIMIT;
-      let inner=`<span class="tag">${esc(s.type)}</span><h3>${esc(s.titre)}</h3>`+(hideTxt?'':`<p>${esc(s.texte)}</p>`);
+      let inner;
+      if(isDone(i)||i===cur) inner=`<span class="tag">${esc(s.type)}</span><h3>${esc(s.titre)}</h3><p>${esc(s.texte)}</p>`;
+      else if(i===cur+1 && !s.mystere) inner=`<span class="tag">${esc(s.type)}</span><h3>${esc(s.titre)}</h3>`;
+      else inner=`<span class="tag">Surprise</span><h3>Étape ${i+1}</h3>`;
       if(isDone(i)) inner+=`<div class="doneflag">✓ Relevé ensemble</div>`;
-      else if(isDemo() && i>=DEMO_LIMIT) inner+=`<div class="lockflag">🔒 Disponible dans le jeu complet · <a href="https://cupidonpassion.com/nous-deux-le-jeu.html" target="_blank" style="color:#e5b567">Débloquer les 52 étapes</a></div>`;
       else if(i===cur) inner+=`<button class="go" onclick="openStep(${i})">Relever ce défi</button>`;
-      else inner+=`<div class="lockflag">🔒 Terminez l'étape précédente</div>`;
+      else if(i===cur+1) inner+=`<div class="lockflag">🔒 Votre prochaine étape, après celle-ci</div>`;
+      else inner+=`<div class="lockflag">🔒 Se dévoile au fil de la route</div>`;
       route.innerHTML+=`<div class="step ${cls}"><div class="step-line"></div><div class="dot">${num}</div><div class="card">${inner}</div></div>`;
     });
   }
@@ -431,7 +458,13 @@
   }
 
   // init si déjà accès
-  if(document.getElementById('app').style.display==='block') initGame();
+  (async function boot(){
+    const m=accessMode();
+    if(m==='full'){
+      if(await unlockStored()){openApp();initGame();}
+      else{localStorage.removeItem('cp_access');document.getElementById('code-err').textContent="Petite mise à jour du jeu : entrez votre code une dernière fois. Votre progression est bien gardée 💘";}
+    } else if(m==='demo'){openApp();initGame();}
+  })();
 </script>
 </body>
 </html>
